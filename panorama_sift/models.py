@@ -2,9 +2,13 @@
 """Paramètres, modèles de résultats et exceptions du projet."""
 
 from dataclasses import dataclass, field
-from typing import List, Optional, Tuple
+from typing import List, Mapping, Optional, Tuple
 
 import numpy as np
+
+ImageFile = Tuple[str, bytes]
+DiagonalCrop = Tuple[float, float, bool]
+DiagonalCrops = Mapping[int, DiagonalCrop]
 
 class PanoramaError(Exception):
     """Erreur « métier » avec un message compréhensible par l'utilisateur."""
@@ -14,6 +18,7 @@ class HomographyError(PanoramaError):
     """Échec du calcul d'homographie ; garde le nombre d'inliers pour le diagnostic."""
 
     def __init__(self, message: str, nb_inliers: int = 0):
+        """Stocke le message et le nombre d’inliers nb_inliers. Renvoie None."""
         super().__init__(message)
         self.nb_inliers = nb_inliers
 
