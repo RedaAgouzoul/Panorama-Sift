@@ -36,8 +36,8 @@ Importez les images dans l'ordre de gauche à droite, avec idéalement 30 à 50 
 pytest
 ```
 
-Les sept tests couvrent les panoramas de deux et trois images ainsi que les principales erreurs utilisateur. Pour
-générer manuellement les images synthétiques :
+Les tests couvrent le pipeline complet, les masques, la géométrie, le recadrage, les erreurs et le démarrage de l’interface.
+Pour générer les exemples synthétiques :
 
 ```bash
 python scripts/generate_test_images.py
@@ -49,12 +49,12 @@ python scripts/generate_test_images.py
 .
 ├── app.py
 ├── panorama_sift/
-│   ├── models.py
-│   ├── image_processing.py
-│   ├── matching.py
-│   ├── stitching.py
-│   └── pipeline.py
-├── tests/test_pipeline.py
+│   ├── ui/                         # Widgets, aperçus, onglets et thème
+│   ├── models.py, pipeline.py      # Contrats de données et orchestration
+│   ├── image_processing.py             # Images, masques et SIFT
+│   ├── matching.py                      # Correspondances et RANSAC
+│   └── stitching.py                     # Géométrie, fusion et recadrage
+├── tests/                          # Tests unitaires et de bout en bout
 ├── scripts/generate_test_images.py
 ├── examples/
 ├── docs/documentation-projet.md

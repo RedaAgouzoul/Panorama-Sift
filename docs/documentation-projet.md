@@ -1,207 +1,76 @@
-# Documentation du projet Panorama SIFT
+# Documentation de Panorama SIFT
 
-## Présentation
+Panorama SIFT assemble localement des images voisines avec des zones communes. Streamlit sert à importer les fichiers, régler le traitement, inspecter les étapes et télécharger le résultat. Le moteur Python s’utilise aussi sans interface.
 
-Panorama SIFT est une application web locale qui assemble plusieurs photographies d'une même scène en une image
-panoramique. Elle repose uniquement sur des méthodes classiques de vision par ordinateur et ne transmet aucune image
-à un service externe.
+## Installation
 
-Le projet utilise :
+Depuis la racine, avec Python 3.10 ou ultérieur et un environnement virtuel actif.
 
-- Streamlit pour l'interface web ;
-- Pillow pour le chargement et la correction EXIF ;
-- OpenCV pour SIFT, l'appariement, RANSAC et les transformations géométriques ;
-- NumPy pour les calculs matriciels ;
-- pytest pour les tests automatisés.
+```bash
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+python -m pytest -q
+```
 
 ## Architecture
 
-```text
-.
-├── app.py
-├── panorama_sift/
-│   ├── __init__.py
-│   ├── models.py
-│   ├── image_processing.py
-│   ├── matching.py
-│   ├── stitching.py
-│   └── pipeline.py
-├── tests/
-│   └── test_pipeline.py
-├── scripts/
-│   └── generate_test_images.py
-├── examples/
-├── docs/
-│   └── documentation-projet.md
-├── README.md
-├── LICENSE
-└── requirements.txt
+```mermaid
+flowchart LR
+    app["app.py"] --> controls["Import et réglages"]
+    app --> pipeline["run_pipeline"]
+    pipeline --> preparation["Décodage et masques"]
+    pipeline --> features["Détection SIFT"]
+    pipeline --> pairs["Paires et homographies"]
+    pipeline --> stitch["Assemblage"]
+    pipeline --> result["PipelineResult"]
+    result --> tabs["Onglets et export"]
 ```
 
-### Interface
+Le moteur reçoit des couples (nom, octets). Un `PreparedImage` contient une image BGR, le masque de pixels utilisables et sa taille d’origine. `FeatureSet` associe les points clés et leurs descripteurs. `PairResult` rassemble les compteurs, l’homographie et les diagnostics d’une paire. `PipelineResult` rassemble l’ensemble, avec l’image finale ou l’étape et le message d’erreur. Les états de session et les effets d’affichage sont dans l’interface.
 
-Le fichier `app.py` contient uniquement la couche de présentation :
+## Pipeline de bout en bout
 
-- importation des fichiers ;
-- configuration des paramètres ;
-- aperçu des images ;
-- suivi de la progression ;
-- affichage des étapes et des erreurs ;
-- téléchargement du résultat.
-
-Les algorithmes ne dépendent pas de Streamlit et peuvent être utilisés séparément.
-
-### Modèles
-
-`panorama_sift/models.py` définit les objets échangés entre les modules :
-
-- `PanoramaParams` : paramètres du traitement ;
-- `PreparedImage` : image chargée et redimensionnée ;
-- `FeatureSet` : points clés et descripteurs SIFT ;
-- `PairResult` : résultat de l'alignement d'une paire ;
-- `PipelineResult` : résultat complet du pipeline ;
-- `PanoramaError` et `HomographyError` : erreurs métier.
-
-### Traitement des images
-
-`panorama_sift/image_processing.py` assure :
-
-1. la validation du fichier ;
-2. la correction de l'orientation EXIF ;
-3. la conversion vers le format BGR d'OpenCV ;
-4. le redimensionnement avec conservation des proportions ;
-5. la détection des points clés SIFT ;
-6. l'encodage du résultat en PNG ou JPEG.
-
-### Appariement
-
-`panorama_sift/matching.py` compare chaque paire d'images successives :
-
-1. BFMatcher recherche les deux descripteurs les plus proches ;
-2. le ratio de Lowe élimine les associations ambiguës ;
-3. RANSAC estime une homographie robuste ;
-4. les inliers et les correspondances rejetées sont identifiés ;
-5. la plausibilité géométrique de la transformation est contrôlée.
-
-Une paire est refusée si elle ne possède pas assez de correspondances ou si son homographie est incohérente.
-
-### Assemblage
-
-`panorama_sift/stitching.py` réalise l'assemblage final :
-
-1. composition des homographies vers l'image de référence ;
-2. calcul des dimensions du canevas ;
-3. translation pour éviter les coordonnées négatives ;
-4. projection avec `warpPerspective` ;
-5. fusion pondérée des zones communes ;
-6. recadrage selon le mode sélectionné.
-
-### Pipeline
-
-`panorama_sift/pipeline.py` orchestre les modules précédents et renvoie toujours un `PipelineResult`.
-Les erreurs prévisibles sont converties en messages compréhensibles afin que l'interface puisse présenter les
-résultats intermédiaires sans interrompre brutalement l'application.
-
-## Flux de traitement
-
-```text
-Fichiers importés
-      ↓
-Validation et préparation
-      ↓
-Détection SIFT
-      ↓
-Appariement BFMatcher + ratio de Lowe
-      ↓
-Homographie + RANSAC
-      ↓
-Composition des transformations
-      ↓
-Projection et fusion
-      ↓
-Recadrage et export
-```
+1. **Import et préparation.** Les fichiers sont traités dans l’ordre choisi. Pillow décode les octets et applique l’orientation EXIF. Le canal alpha, la détection de zones uniformes aux coins ou la découpe diagonale définissent les pixels valides. Une découpe manuelle se combine avec l’alpha quand il existe. L’image est réduite en gardant ses proportions et le masque redimensionné au plus proche voisin.
+2. **SIFT.** Sur l’image en niveaux de gris, SIFT recherche des extrema à plusieurs échelles et attribue une orientation à chaque point. Son descripteur de 128 valeurs résume les orientations des gradients autour du point. Le masque limite les centres autorisés et réduit l’influence du fond ajouté.
+3. **BFMatcher et Lowe.** Pour chaque descripteur de gauche, BFMatcher cherche les deux voisins les plus proches dans l’image de droite avec la distance euclidienne. On garde le premier si `d1 < ratio × d2`. Avec 0,75, 30 et 60 passent, 48 et 60 échouent. On compare les paires consécutives, ce qui rend l’ordre important.
+4. **Homographie et RANSAC.** Une homographie 3×3 projette un point en coordonnées homogènes avant division par la troisième coordonnée. RANSAC échantillonne des correspondances, cherche une transformation soutenue par suffisamment de points puis obtient les inliers à partir de l’erreur de reprojection. Un modèle est refusé si les seuils ou le contrôle du quadrilatère échouent.
+5. **Repère commun et canevas.** Les matrices des paires vont de gauche à droite. Les images à gauche de la référence composent les matrices directes. Celles à droite utilisent les inverses. La référence conserve l’identité. On projette les coins pour dimensionner le canevas et le translater vers des coordonnées positives.
+6. **Fusion et recadrage.** Chaque image et son masque sont projetés avec `warpPerspective`. Le masque projeté est légèrement érodé pour réduire les liserés. Le poids dépend de la distance au bord valide. La somme des couleurs pondérées est divisée par la somme des poids. Le recadrage conserve le canevas complet, le rectangle englobant ou un rectangle intérieur vérifié sur le masque d’origine.
+7. **Résultat.** Les onglets montrent les images préparées, les points, les paires, les matrices et le panorama. Les étapes disponibles restent consultables après une erreur connue. L’export encode le tableau BGR en PNG ou JPEG.
 
 ## Paramètres
 
-| Paramètre | Valeur par défaut | Description |
-|---|---:|---|
-| `max_side` | 1000 px | Dimension maximale après redimensionnement |
-| `lowe_ratio` | 0,75 | Seuil de sélection des correspondances |
-| `ransac_threshold` | 4 px | Tolérance de reprojection RANSAC |
-| `min_good_matches` | 12 | Correspondances minimales après Lowe |
-| `min_inliers` | 10 | Inliers minimaux après RANSAC |
-| `min_inlier_ratio` | 25 % | Proportion minimale d'inliers |
-| `reference` | centre | Image utilisée comme repère |
-| `crop_mode` | bbox | Mode de recadrage |
-| `max_canvas_pixels` | 25 000 000 | Limite de sécurité mémoire |
+| Réglage | Défaut | Effet |
+|---|---|---|
+| Taille maximale | 1000 px | Limite le grand côté avant SIFT |
+| Ratio de Lowe | 0,75 | Une valeur plus basse filtre davantage |
+| Seuil RANSAC | 4 px | Tolérance sur les images redimensionnées |
+| Référence | Centrale | Choisit le repère de projection |
+| Recadrage | Rectangle englobant | Retire les marges extérieures vides |
+| Tri | Désactivé | Permet de trier les photos par nom |
+| Découpe diagonale | Automatique | Permet de choisir le côté gardé et la hauteur de la ligne aux deux bords |
 
-## Tests
+L’API expose aussi les minimums de 12 correspondances, 10 inliers et 25 % d’inliers, ainsi qu’une limite de canevas de 25 millions de pixels.
 
-La suite de tests vérifie :
+## Carte des fonctions
 
-- l'assemblage de deux images ;
-- l'assemblage de trois images ;
-- les deux choix d'image de référence ;
-- le recadrage intérieur ;
-- le rejet de scènes différentes ;
-- le rejet d'un fichier invalide ;
-- le rejet d'une seule image ;
-- le rejet d'images contenant trop peu de correspondances.
+| Module | Fonctions et interactions |
+|---|---|
+| `app.py` | `main` lance les composants et gère la session. `reset_everything` vide le résultat et change la clé d’import. `input_signature` compare les contenus et réglages. `generate` transmet la progression du moteur à Streamlit. |
+| `ui/controls.py` | `apply_theme` configure la page et ses styles. `render_settings` produit la configuration et l’option de tri. `render_upload` retourne les fichiers ordonnés. `render_previews` appelle `make_preview`. `render_diagonal_crops` retourne les découpes par indice. |
+| `ui/results.py` | `bgr_to_rgb` convertit les pixels, `show_image` les affiche, `make_preview` prépare et met en cache la miniature, `format_matrix` texte les coefficients pour l’onglet géométrique. `render_results` affiche le statut et les métriques, puis appelle `render_originals`, `render_keypoints`, `render_matches`, `render_homography` et `render_final`. Le dernier encode les téléchargements. |
+| `pipeline.py` | `validate_params` vérifie les réglages. `run_pipeline` mesure les étapes et pilote la progression. `detect_all_features` et `match_adjacent_images` ajoutent les diagnostics au résultat transmis à l’interface. |
+| `image_processing.py` | `_load_image_and_mask` décode et construit le masque. `load_image_from_bytes` expose le BGR. `resize_keep_ratio` ajuste les dimensions. `prepare_images` assemble les objets d’entrée. `encode_image` produit les octets téléchargeables. `_triangular_padding_mask` analyse les composantes claires et sombres. `_has_diagonal_edge` contrôle la forme de leur frontière. `diagonal_mask` calcule le demi-plan du réglage manuel. `detect_sift_features` calcule points et descripteurs. `draw_keypoints_image` dessine jusqu’à 500 points par défaut. |
+| `matching.py` | `match_descriptors` filtre les voisins. `match_pair` orchestre estimation et diagnostic. `draw_matches_image` trace les liens retenus et rejetés. `estimate_homography` estime et contrôle le support du modèle. `is_homography_plausible` valide la projection, sa convexité et son aire. |
+| `stitching.py` | `compute_homographies_to_reference` compose les matrices. `compute_canvas` retourne la translation et les dimensions avant fusion. `assemble_panorama` coordonne géométrie, fusion et recadrage. `blend_images` retourne le panorama et son masque de couverture. `largest_inner_rectangle` exploite les hauteurs de pixels valides par colonne avec une pile. `crop_panorama` choisit la zone et renvoie l’image et ses bornes exclusives à droite et en bas. |
 
-Exécution :
 
-```bash
-pytest
-```
 
-Les données synthétiques peuvent être générées séparément :
+## Tests et limites
 
-```bash
-python scripts/generate_test_images.py
-```
+`tests/test_pipeline.py` couvre les paires et triplets, le manque de chevauchement ou de texture, les fichiers invalides, les masques alpha, noirs et blancs, et la découpe manuelle. `tests/test_modules.py` vérifie les réglages, la direction des matrices, la taille du canevas, le recadrage, le redimensionnement extrême et le démarrage de Streamlit.
 
-## Gestion des erreurs
+`python scripts/generate_test_images.py` régénère les exemples dans `examples/jeux_de_test/`. Pour une démonstration, utilisez deux vues voisines ou une série de trois vues, puis comparez avec le cas sans zone commune.
 
-Les erreurs suivantes sont traitées explicitement :
-
-- fichier vide ou format non reconnu ;
-- image trop petite ;
-- absence de points SIFT exploitables ;
-- nombre insuffisant de correspondances ;
-- nombre ou ratio d'inliers insuffisant ;
-- homographie géométriquement incohérente ;
-- panorama vide ou démesuré ;
-- erreur interne OpenCV ;
-- mémoire insuffisante.
-
-## Limites techniques
-
-- Les images doivent être fournies dans leur ordre spatial.
-- Chaque image doit chevaucher l'image suivante.
-- Une homographie représente mal les scènes présentant une forte parallaxe.
-- Les objets en mouvement peuvent produire des images fantômes.
-- La fusion ne compense pas complètement les différences d'exposition.
-- Les panoramas très larges peuvent subir une déformation aux extrémités.
-- Les erreurs peuvent s'accumuler lorsque le nombre d'images augmente.
-
-## Extensions possibles
-
-- classement automatique des images ;
-- projection cylindrique ou sphérique ;
-- compensation automatique de l'exposition ;
-- détection optimisée des coutures ;
-- fusion multibande ;
-- ajustement global des transformations ;
-- prise en charge de très grandes images par traitement en tuiles.
-
-## Maintenance
-
-Lors d'une modification du moteur :
-
-1. conserver l'indépendance entre l'interface et les algorithmes ;
-2. ajouter ou adapter un test ;
-3. exécuter `pytest` ;
-4. vérifier manuellement au moins un panorama réussi et un cas d'erreur ;
-5. mettre à jour cette documentation si l'architecture ou les paramètres changent.
+La projection plane convient aux scènes planes ou aux rotations de caméra. La parallaxe, les objets en mouvement et les motifs répétitifs peuvent causer des erreurs ou des doublons. La composition accumule les erreurs sur une longue série. Les fonds opaques peuvent être ambigus et nécessiter une découpe manuelle. La fusion ne compense pas l’exposition et ne recrée pas les pixels absents. Le rectangle intérieur privilégie la rapidité quand le candidat réduit est entièrement couvert, puis utilise le masque d’origine si ce candidat échoue.
 
