@@ -68,9 +68,9 @@ L’API expose aussi les minimums de 12 correspondances, 10 inliers et 25 % d’
 
 ## Tests et limites
 
-`tests/test_pipeline.py` couvre les paires et triplets, le manque de chevauchement ou de texture, les fichiers invalides, les masques alpha, noirs et blancs, et la découpe manuelle. `tests/test_modules.py` vérifie les réglages, la direction des matrices, la taille du canevas, le recadrage, le redimensionnement extrême et le démarrage de Streamlit.
+`tests/test_pipeline.py` couvre les cinq couples fournis, le manque de texture, les fichiers invalides, les masques alpha, noirs et blancs, et la découpe manuelle. `tests/test_modules.py` vérifie les réglages, la direction des matrices, la taille du canevas, le recadrage, le redimensionnement extrême et le démarrage de Streamlit.
 
-`python scripts/generate_test_images.py` régénère les exemples dans `examples/jeux_de_test/`. Pour une démonstration, utilisez deux vues voisines ou une série de trois vues, puis comparez avec le cas sans zone commune.
+Les sept scénarios PNG sont disponibles dans [les exemples](../examples/README.md). Importez les fichiers d’un même dossier dans l’ordre A, B, puis C si présent. Le cas à faible chevauchement reste assemblable quand ses correspondances satisfont les seuils du moteur.
 
 La projection plane convient aux scènes planes ou aux rotations de caméra. La parallaxe, les objets en mouvement et les motifs répétitifs peuvent causer des erreurs ou des doublons. La composition accumule les erreurs sur une longue série. Les fonds opaques peuvent être ambigus et nécessiter une découpe manuelle. La fusion ne compense pas l’exposition et ne recrée pas les pixels absents. Le rectangle intérieur privilégie la rapidité quand le candidat réduit est entièrement couvert, puis utilise le masque d’origine si ce candidat échoue.
 

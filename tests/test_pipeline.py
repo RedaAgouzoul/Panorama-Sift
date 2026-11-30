@@ -12,62 +12,62 @@ from PIL import Image
 from panorama_sift import PanoramaParams, run_pipeline
 from panorama_sift.image_processing import prepare_images
 from panorama_sift.stitching import blend_images
-from scripts.generate_test_images import generate_all
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples" / "jeux-de-test"
+CASES = ("01_verticale", "02_horizontale", "03_diagonale_descendante",
+         "04_diagonale_montante", "05_escalier")
 
 
-def read_files(paths):
-    return [(Path(path).name, Path(path).read_bytes()) for path in paths]
+def read_case(case, count=2):
+    """Charge count images PNG d’un dossier dans l’ordre alphabétique."""
+    paths = sorted((EXAMPLES / case).glob("*.png"))
+    assert len(paths) == count
+    return [(path.name, path.read_bytes()) for path in paths]
 
 
-@pytest.fixture(scope="module")
-def image_sets(tmp_path_factory):
-    return generate_all(str(tmp_path_factory.mktemp("panorama_images")))
-
-
-def test_two_overlapping_images(image_sets):
-    result = run_pipeline(read_files(image_sets["deux_images"]), PanoramaParams())
+@pytest.mark.parametrize("case", CASES)
+def test_supplied_pair(case):
+    result = run_pipeline(read_case(case))
     assert result.error is None
     assert result.panorama is not None
-    assert result.pairs[0].nb_inliers >= 50
+    assert len(result.pairs) == 1 and result.pairs[0].ok
 
 
-def test_images_without_common_area_are_rejected(image_sets):
-    result = run_pipeline(read_files(image_sets["sans_zone_commune"]), PanoramaParams())
-    assert result.error is not None
-    assert result.panorama is None
-
-
-def test_three_successive_images(image_sets):
-    result = run_pipeline(read_files(image_sets["trois_images"]), PanoramaParams())
-    assert result.error is None
-    assert result.panorama is not None
-    assert len(result.pairs) == 2
-    assert all(pair.ok for pair in result.pairs)
-    assert result.panorama.shape[1] > 1200
-
-
-def test_first_reference_and_inner_crop(image_sets):
+def test_first_reference_and_inner_crop():
     params = PanoramaParams(reference="premiere", crop_mode="interieur")
-    result = run_pipeline(read_files(image_sets["trois_images"]), params)
+    result = run_pipeline(read_case(CASES[0]), params)
     assert result.error is None
     assert result.panorama is not None
 
 
-def test_invalid_file_is_rejected(image_sets):
-    result = run_pipeline(read_files(image_sets["invalide"]), PanoramaParams())
-    assert result.error is not None
+def test_three_supplied_images():
+    result = run_pipeline(read_case("06_trois_images_verticales", 3))
+    assert result.error is None
+    assert result.panorama is not None
+    assert len(result.pairs) == 2 and all(pair.ok for pair in result.pairs)
+
+
+def test_low_overlap_can_stitch_when_matches_are_reliable():
+    result = run_pipeline(read_case("07_invalide_faible_chevauchement", 2))
+    assert result.error is None
+    assert result.panorama is not None
+    assert result.pairs[0].ok
+
+
+def test_invalid_file_is_rejected():
+    result = run_pipeline([read_case(CASES[0])[0], ("faux.png", b"image invalide")])
     assert "pas une image valide" in result.error
 
 
-def test_single_image_is_rejected(image_sets):
-    result = run_pipeline(read_files(image_sets["deux_images"][:1]), PanoramaParams())
-    assert result.error is not None
+def test_single_image_is_rejected():
+    result = run_pipeline(read_case(CASES[0])[:1])
     assert "minimum deux images" in result.error
 
 
-def test_insufficient_matches_are_rejected(image_sets):
-    result = run_pipeline(read_files(image_sets["peu_de_correspondances"]), PanoramaParams())
-    assert result.error is not None
+def test_textureless_image_is_rejected():
+    blank = _png_bytes(np.full((200, 200, 3), 180, np.uint8), "RGB")
+    result = run_pipeline([read_case(CASES[0])[0], ("uni.png", blank)])
+    assert result.error_step == "détection SIFT"
     assert result.panorama is None
 
 

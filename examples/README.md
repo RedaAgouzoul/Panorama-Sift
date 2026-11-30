@@ -1,10 +1,14 @@
-# Exemples
+# Images de test
 
-Les images de test sont générées localement afin de ne pas alourdir le dépôt :
+Les quinze PNG sont répartis en sept scénarios dans [jeux-de-test](jeux-de-test).
 
-\`\`\`bash
-python scripts/generate_test_images.py
-\`\`\`
+- `01_verticale`
+- `02_horizontale`
+- `03_diagonale_descendante`
+- `04_diagonale_montante`
+- `05_escalier`
+- `06_trois_images_verticales` — assemblage de trois vues.
+- `07_invalide_faible_chevauchement` — deux PNG valides avec peu de chevauchement. Le moteur les assemble si les correspondances sont suffisamment fiables.
 
-Consultez [conseils-prise-photos.md](conseils-prise-photos.md) pour prendre des photos adaptées à la création d'un panorama.
+Importez les fichiers d’un même dossier dans l’ordre A, B, puis C si présent. Cliquez sur **Générer le panorama**. Pour prendre vos propres images, consultez les [conseils de prise de vue](conseils-prise-photos.md).
 

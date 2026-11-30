@@ -1,69 +1,64 @@
 # Panorama SIFT
 
-Application web locale qui assemble plusieurs photographies superposées en un panorama avec des méthodes classiques
-de vision par ordinateur : SIFT, BFMatcher, ratio de Lowe, homographie, RANSAC et fusion pondérée.
+Panorama SIFT assemble des images qui se chevauchent en un panorama téléchargeable. L’application Streamlit s’exécute localement et permet d’inspecter les points SIFT, les correspondances et les homographies avant d’exporter le résultat en PNG ou JPEG.
 
-## Fonctionnalités
+## Démarrage rapide
 
-- Import de deux images ou plus avec Streamlit.
-- Correction de l'orientation EXIF et redimensionnement automatique.
-- Visualisation des points clés, correspondances, inliers et homographies.
-- Choix de l'image de référence et du mode de recadrage.
-- Messages d'erreur explicites et téléchargement en PNG ou JPEG.
-- Traitement entièrement local, sans API ni cloud.
+Depuis la racine du projet, avec Python 3.10 à 3.13.
 
-## Installation
-
-Prérequis : Python 3.10 à 3.13.
+**Linux et macOS**
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate       # Windows : .venv\Scripts\activate
-pip install -r requirements.txt
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
 ```
 
-## Lancement
+**Windows PowerShell**
 
-```bash
-streamlit run app.py
+```powershell
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-Importez les images dans l'ordre de gauche à droite, avec idéalement 30 à 50 % de chevauchement.
+## Premier essai
+
+1. Ouvrez l’adresse affichée par Streamlit, généralement `http://localhost:8501`.
+2. Importez les fichiers A et B du dossier [01_verticale](examples/jeux-de-test/01_verticale), dans cet ordre.
+3. Cliquez sur **Générer le panorama**. Consultez les onglets de diagnostic et téléchargez le résultat.
+
+Le [jeu d’images fourni](examples/README.md) réunit cinq couples, une série de trois vues à importer dans l’ordre A, B, C et un couple à faible chevauchement. Avec vos propres photos, visez 30 à 50 % de chevauchement entre les vues consécutives.
+
+## Fonctionnement
+
+```text
+Import → préparation et masques → SIFT → BFMatcher et Lowe
+       → homographies avec RANSAC → projection, fusion et recadrage → export
+```
+
+L’image centrale sert de repère par défaut. Les réglages permettent d’ajuster la résolution de travail, les seuils d’appariement et le recadrage. Le moteur tient compte de la transparence et propose une découpe diagonale manuelle pour les fonds opaques difficiles à détecter. Les objets mobiles, la parallaxe et les écarts d’exposition peuvent rester visibles dans le panorama.
 
 ## Tests
 
 ```bash
-pytest
+python -m pytest -q
 ```
 
-Les tests couvrent le pipeline complet, les masques, la géométrie, le recadrage, les erreurs et le démarrage de l’interface.
-Pour générer les exemples synthétiques :
+La suite couvre les sept dossiers d’images, les fichiers illisibles, les cas limites de géométrie et de recadrage, les masques et le démarrage de Streamlit. Les images nécessaires sont déjà fournies dans le projet.
 
-```bash
-python scripts/generate_test_images.py
-```
+## Organisation
 
-## Structure
+| Élément | Rôle |
+|---|---|
+| `app.py` | Lance l’application et gère la session |
+| `panorama_sift/` | Préparation, SIFT, appariement, assemblage et composants Streamlit |
+| `examples/jeux-de-test/` | Jeux d’images pour les essais manuels et automatisés |
+| `tests/` | Tests unitaires et de bout en bout |
+| `docs/` | Documentation du pipeline et des fonctions |
 
-```text
-.
-├── app.py
-├── panorama_sift/
-│   ├── ui/                         # Widgets, aperçus, onglets et thème
-│   ├── models.py, pipeline.py      # Contrats de données et orchestration
-│   ├── image_processing.py             # Images, masques et SIFT
-│   ├── matching.py                      # Correspondances et RANSAC
-│   └── stitching.py                     # Géométrie, fusion et recadrage
-├── tests/                          # Tests unitaires et de bout en bout
-├── scripts/generate_test_images.py
-├── examples/
-├── docs/documentation-projet.md
-├── LICENSE
-└── requirements.txt
-```
-
-La [documentation complète du projet](docs/documentation-projet.md) décrit l'architecture, les algorithmes, les
-modules, le pipeline, les tests, les limites et la maintenance.
+Pour approfondir, consultez la [documentation du projet](docs/documentation-projet.md) et les [conseils de prise de vue](examples/conseils-prise-photos.md).
 
 ## Membres du groupe
 
