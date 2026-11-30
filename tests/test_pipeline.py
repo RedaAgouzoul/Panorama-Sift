@@ -47,11 +47,11 @@ def test_three_supplied_images():
     assert len(result.pairs) == 2 and all(pair.ok for pair in result.pairs)
 
 
-def test_low_overlap_can_stitch_when_matches_are_reliable():
+def test_low_overlap_pair_is_rejected():
     result = run_pipeline(read_case("07_invalide_faible_chevauchement", 2))
-    assert result.error is None
-    assert result.panorama is not None
-    assert result.pairs[0].ok
+    assert result.error_step == "appariement / homographie"
+    assert result.panorama is None
+    assert len(result.pairs) == 1 and not result.pairs[0].ok
 
 
 def test_invalid_file_is_rejected():
